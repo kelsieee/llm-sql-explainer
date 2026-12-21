@@ -11,11 +11,13 @@ MODEL = "claude-haiku-5-5"
 def ask(question: str, system: str = "") -> str:
     message = client.messages.create(
         model=MODEL,
-        max_tokens=1000,
+        max_tokens=4000,
         system=system,
         messages=[{"role": "user", "content": question}],
     )
     print("tokens in/out:", message.usage.input_tokens, message.usage.output_tokens)
+    if message.stop_reason == "max_tokens":
+        print("WARNING: answer was cut off, raise max_tokens")
     return "".join(b.text for b in message.content if b.type == "text")
 
 

@@ -1,0 +1,143 @@
+============================================================
+01_bare.txt | Explain this code.
+tokens in/out: 270 1474
+This is an Oracle PL/SQL stored procedure that gives every employee in a given department a percentage salary raise.
+
+**Signature**
+
+```sql
+CREATE OR REPLACE PROCEDURE give_raise(p_dept_id IN NUMBER, p_percent IN NUMBER)
+```
+
+- `CREATE OR REPLACE` creates the procedure, or replaces it if it already exists.
+- `p_dept_id` is the department whose employees receive the raise.
+- `p_percent` is the raise amount as a percentage, so `10` means 10%.
+- Both parameters are `IN`, meaning they are read-only inputs.
+
+**Variable declaration**
+
+```sql
+IS
+  v_count NUMBER := 0;
+```
+
+`v_count` is a local counter, initialized to 0, that tracks how many employees were updated.
+
+**Main logic**
+
+```sql
+FOR r IN (SELECT employee_id, salary FROM employees WHERE department_id = p_dept_id) LOOP
+```
+
+This is a cursor FOR loop. Oracle runs the query, and for each row returned, it assigns the row to the record `r` and runs the loop body. You don't need to declare a cursor, open it, fetch from it, or close it. `r.employee_id` and `r.salary` refer to the columns of the current row.
+
+```sql
+  UPDATE employees
+     SET salary = r.salary * (1 + p_percent / 100)
+   WHERE employee_id = r.employee_id;
+```
+
+For each employee, the salary is multiplied by `(1 + p_percent/100)`. For example, with `p_percent = 10`, a salary of 5000 becomes 5500.
+
+```sql
+  v_count := v_count + 1;
+END LOOP;
+```
+
+The counter increases after each update.
+
+**Output and commit**
+
+```sql
+DBMS_OUTPUT.PUT_LINE('Updated ' || v_count || ' employees');
+COMMIT;
+```
+
+- `DBMS_OUTPUT.PUT_LINE` prints a message such as "Updated 12 employees". This only appears if the caller has enabled output (for example, `SET SERVEROUTPUT ON` in SQL*Plus).
+- `COMMIT` makes all the updates permanent. Until then, they could be rolled back.
+
+**Example usage**
+
+```sql
+SET SERVEROUTPUT ON
+EXEC give_raise(60, 5);
+```
+
+This gives a 5% raise to all employees in department 60.
+
+**Things to be aware of**
+
+1. **No rounding.** If `salary` is a `NUMBER(8,2)` column, Oracle rounds the result to two decimal places on assignment. Otherwise the value may carry many decimal places.
+2. **The update can be done in one statement.** The same result is achieved with:
+   ```sql
+   UPDATE employees
+      SET salary = salary * (1 + p_percent / 100)
+    WHERE department_id = p_dept_id;
+   ```
+   This is faster and simpler. The loop is only necessary if you need per-row logic.
+3. **No error handling.** If an update fails, the exception propagates to the caller and the procedure stops. Earlier updates in the same transaction aren't committed unless the caller handles the error. Adding an `EXCEPTION` block with `ROLLBACK` would make failures safer.
+4. **No input validation.** Nothing checks that `p_percent` is reasonable (for example, not negative or absurdly large) or that `p_dept_id` exists.
+5. **Commit inside a procedure.** Committing within a procedure makes it harder to combine with other operations in a larger transaction. Some teams prefer that the caller control the commit.
+6. **Zero-row case.** If the department has no employees, the loop never runs and the procedure reports "Updated 0 employees."
+============================================================
+02_beginner.txt | You explain PL/SQL to a beginner in plain English. Keep it under 120 words.
+tokens in/out: 293 311
+This is a stored procedure called `give_raise`. You give it a department ID and a percentage, and it raises the salary of every employee in that department by that percentage.
+
+Here's what it does, step by step:
+
+1. It finds all employees in the given department.
+2. For each one, it multiplies their salary by (1 + percentage / 100). For example, a 10% raise multiplies the salary by 1.10.
+3. It saves the new salary and adds 1 to a counter.
+4. It prints how many employees were updated.
+5. `COMMIT` makes the changes permanent.
+============================================================
+03_structured.txt | You are a senior Oracle developer. Explain the code under four headings: Purpose
+tokens in/out: 305 1717
+## Purpose
+
+`give_raise` gives every employee in one department a percentage salary increase. For each employee in the department, it computes `salary × (1 + p_percent/100)` and writes the result back. It then prints how many rows it updated and commits the transaction.
+
+## Inputs
+
+| Parameter | Mode | Type | Meaning |
+|---|---|---|---|
+| `p_dept_id` | IN | NUMBER | The `department_id` whose employees receive the raise. |
+| `p_percent` | IN | NUMBER | The raise as a percentage. For example, `5` means a 5% raise. |
+
+The procedure reads from the `employees` table, which must have `employee_id`, `salary`, and `department_id` columns.
+
+## Outputs
+
+- **Database changes:** The `salary` column is updated for each matching employee, and the changes are committed.
+- **Console output:** A line such as `Updated 12 employees` via `DBMS_OUTPUT`. This only appears if the caller has `SET SERVEROUTPUT ON`.
+- **Return value:** None. It is a procedure, not a function.
+
+## Risks
+
+**1. Input validation is missing.**
+- A `NULL` `p_percent` makes every new salary `NULL`, which wipes out salaries.
+- A negative value is accepted silently and acts as a pay cut.
+- An unrealistic value such as `10000` is not caught.
+- A `NULL` or nonexistent `p_dept_id` matches no rows, and the procedure reports "Updated 0 employees" without raising an error.
+
+**2. Rounding and precision.** The result is not rounded. Depending on the column's definition, salaries may gain fractional cents or fail a scale constraint. Consider `ROUND(..., 2)`.
+
+**3. The COMMIT is hard-coded.** The procedure commits inside itself, so the caller cannot wrap it in a larger transaction or roll it back. If the procedure is called as part of a bigger unit of work, a partial change may be committed unexpectedly.
+
+**4. No exception handling.** Any error, such as a check constraint violation, a trigger failure, or a lock timeout, propagates up. Because there is no rollback, behavior depends on the caller. Some updates may have succeeded before the failure, but they are not committed unless the caller handles the error.
+
+**5. Lost-update risk.** The salary value is read by the cursor and then used to compute the new value. If another session changes an employee's salary between the read and the update, this procedure overwrites that change with a value based on the stale read. Computing the new value in the UPDATE itself avoids this:
+```sql
+UPDATE employees
+   SET salary = ROUND(salary * (1 + p_percent / 100), 2)
+ WHERE department_id = p_dept_id;
+```
+
+**6. Row-by-row processing is slow.** The cursor loop issues one UPDATE per employee, which causes many context switches. For large departments, the single set-based UPDATE above is faster and simpler, and it also makes the count available through `SQL%ROWCOUNT`.
+
+**7. Side effects are not visible.** Triggers on `employees` will fire once per row, and any audit or business logic they contain will run for every employee. Business rules such as salary caps are not enforced here.
+
+**8. Output can be missed.** `DBMS_OUTPUT` is silent unless the session enables it. In application code, the message may never be seen.
+
+**9. Performance on the source query.** `department_id` should be indexed. Otherwise the initial SELECT scans the whole table.

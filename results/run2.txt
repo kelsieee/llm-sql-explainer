@@ -1,0 +1,167 @@
+============================================================
+01_bare.txt | Explain this code.
+tokens in/out: 270 1864
+This procedure gives a percentage raise to every employee in a given department.
+
+### Signature
+```sql
+CREATE OR REPLACE PROCEDURE give_raise(p_dept_id IN NUMBER, p_percent IN NUMBER)
+```
+- **`give_raise`** is the procedure name. `CREATE OR REPLACE` creates it or replaces an existing version.
+- **`p_dept_id`** is an input parameter: the department whose employees get the raise.
+- **`p_percent`** is an input parameter: the raise as a percentage, such as `10` for 10%.
+
+### Variable declaration
+```sql
+IS
+  v_count NUMBER := 0;
+```
+`v_count` is a local variable that counts how many employees were updated. It starts at 0.
+
+### Main logic
+```sql
+BEGIN
+  FOR r IN (SELECT employee_id, salary FROM employees WHERE department_id = p_dept_id) LOOP
+```
+This is a **cursor FOR loop**. Oracle runs the query and steps through its rows one at a time. For each row, the loop variable `r` holds that row's `employee_id` and `salary`, which you access as `r.employee_id` and `r.salary`.
+
+```sql
+    UPDATE employees
+       SET salary = r.salary * (1 + p_percent / 100)
+     WHERE employee_id = r.employee_id;
+```
+For each employee, the salary is multiplied by `(1 + p_percent/100)`. For example, with `p_percent = 10`, a salary of 5000 becomes 5000 × 1.10 = 5500. Each employee is updated by their own `employee_id`.
+
+```sql
+    v_count := v_count + 1;
+  END LOOP;
+```
+The counter goes up by one for each employee processed.
+
+### Wrap-up
+```sql
+  DBMS_OUTPUT.PUT_LINE('Updated ' || v_count || ' employees');
+  COMMIT;
+END give_raise;
+```
+- `DBMS_OUTPUT.PUT_LINE` prints a summary message, such as `Updated 12 employees`. The caller must run `SET SERVEROUTPUT ON` to see it.
+- `COMMIT` makes all the updates permanent.
+
+### Example
+```sql
+SET SERVEROUTPUT ON
+EXEC give_raise(50, 10);
+```
+This gives a 10% raise to every employee in department 50.
+
+### Issues worth knowing
+1. **Inefficient.** The row-by-row loop does one UPDATE per employee. A single statement does the same work faster:
+   ```sql
+   UPDATE employees
+      SET salary = salary * (1 + p_percent / 100)
+    WHERE department_id = p_dept_id;
+   v_count := SQL%ROWCOUNT;
+   ```
+2. **Possible lost updates.** The loop uses the salary read by the cursor. If another session changes a salary between the read and the update, that change is overwritten. The single UPDATE above avoids this because it computes from the current value.
+3. **No error handling.** If an error occurs partway through, the updates already made are not committed, and the procedure doesn't roll them back. Adding an `EXCEPTION` block with `ROLLBACK` is safer.
+4. **No input validation.** Nothing checks that `p_percent` is reasonable (e.g., not negative or absurdly large) or that the department exists.
+5. **Rounding.** The result isn't rounded, so salaries may end up with more decimal places than intended. You could use `ROUND(..., 2)` if needed.
+6. **Commit inside a procedure.** Committing within the procedure means the caller can't roll back the change as a unit. Many designs leave the commit to the caller.
+============================================================
+02_beginner.txt | You explain PL/SQL to a beginner in plain English. Keep it under 120 words.
+tokens in/out: 293 251
+This procedure gives a raise to every employee in one department.
+
+It takes two inputs: a department ID and a percentage. It starts a counter at zero, then goes through each employee in that department. For each one, it multiplies their salary by (1 + percentage / 100), which increases it by the given percentage, and saves the new salary. After each update, the counter goes up by one.
+
+When the loop finishes, it prints how many employees were updated and runs COMMIT to make the changes permanent.
+============================================================
+03_structured.txt | You are a senior Oracle developer. Explain the code under four headings: Purpose
+tokens in/out: 305 1971
+## Purpose
+
+`give_raise` gives every employee in one department a percentage salary increase. It reads each employee in the department, multiplies that employee's salary by `(1 + p_percent/100)`, writes the new value back, counts the rows it touched, prints the count, and commits.
+
+## Inputs
+
+| Parameter | Mode | Type | Meaning |
+|---|---|---|---|
+| `p_dept_id` | IN | NUMBER | The `department_id` whose employees receive the raise. |
+| `p_percent` | IN | NUMBER | The raise as a percentage. For example, `5` means a 5% raise. |
+
+The procedure reads from the `employees` table, specifically `employee_id`, `salary`, and `department_id`.
+
+## Outputs
+
+- **Database changes:** the `salary` column is updated for each matching employee, and the transaction is committed.
+- **Console message:** `DBMS_OUTPUT` prints `Updated N employees`, where N is the number of rows processed. This line is only visible if the caller has run `SET SERVEROUTPUT ON`.
+- **No return value.** Being a procedure, it returns nothing. Errors propagate to the caller.
+
+## Risks
+
+**1. Commit inside the procedure.** The `COMMIT` ends the caller's transaction, along with any unrelated work the caller had pending. It also means the procedure cannot be rolled back as a unit by its caller. This is generally discouraged in reusable business logic, since the caller should control transaction boundaries.
+
+**2. No error handling, and partial work can be left behind.** There is no `EXCEPTION` block. If an update fails partway through the loop, the exception propagates, but the rows already updated are not rolled back by the procedure. They remain as uncommitted changes in the session until someone issues a `ROLLBACK`. Depending on the caller, that may or may not happen.
+
+**3. Lost-update race condition.** The cursor reads `salary` before the loop starts. The update then writes `r.salary * ...`, a value computed from that earlier read. If another session changes an employee's salary in the meantime, that change is silently overwritten. The fix is to compute from the current column value:
+```sql
+SET salary = salary * (1 + p_percent / 100)
+```
+Alternatively, use `FOR UPDATE` on the cursor to lock the rows.
+
+**4. Row-by-row processing is slow for large departments.** The loop issues one UPDATE per employee. A single set-based statement does the same work with far less overhead:
+```sql
+UPDATE employees
+   SET salary = salary * (1 + p_percent / 100)
+ WHERE department_id = p_dept_id;
+```
+
+**5. Unvalidated inputs.**
+- A NULL `p_percent` makes every salary NULL, which wipes out data. Also, any NULL salary already in the table becomes NULL again.
+- A percentage below -100 produces negative salaries.
+- A non-existent department silently updates zero rows and reports "Updated 0 employees" with no error.
+- There is no check that the caller has privileges on the table beyond what the procedure's definer rights provide.
+
+**6. Precision and overflow.** If `salary` is defined with a fixed scale, such as `NUMBER(8,2)`, the result is rounded on assignment and may exceed the column's precision, raising ORA-01438. The procedure does not round explicitly, so the stored value depends on the column definition.
+
+**7. Output dependency.** The message is written with `DBMS_OUTPUT`, which produces no visible output in many client tools unless server output is enabled. Logging to a table, or returning the count through an OUT parameter, is more reliable.
+
+**Suggested safer version (summary):** validate inputs, use one set-based UPDATE, add an exception handler that rolls back and re-raises, and let the caller decide when to commit.
+============================================================
+04_short.txt | You are a senior Oracle developer. Explain the code under four headings: Purpose
+tokens in/out: 326 1370
+**Purpose**
+Gives every employee in a department a percentage salary raise, reports the count, and commits.
+
+**Inputs**
+- `p_dept_id`: the department to update
+- `p_percent`: the raise percentage (e.g., 5 for 5%)
+
+**Outputs**
+- Updated `employees.salary` values
+- A "Updated N employees" message via `DBMS_OUTPUT` (visible only if `SERVEROUTPUT` is on)
+- A committed transaction
+
+**Risks**
+- The internal `COMMIT` removes the caller's control over the transaction. There is no exception handler, so a failure partway through leaves partial changes for the caller to handle.
+- The row-by-row loop is slow. A single set-based `UPDATE` would be faster.
+- It uses the salary captured by the cursor, which may be stale if another session changes it concurrently.
+- NULL salaries stay NULL, and negative or extreme percentages are not validated.
+- The result isn't rounded, so it may exceed the column's precision and raise ORA-01438.
+
+I don't have a "03" version to compare against. If you share it, I'll make a direct comparison.
+============================================================
+05_bugs_only.txt | You are a senior Oracle developer. List only bugs and performance risks in this 
+tokens in/out: 295 1499
+- **Row-by-row processing:** The cursor loop issues one UPDATE per employee. A single `UPDATE employees SET salary = salary * (1 + p_percent/100) WHERE department_id = p_dept_id` does the same work in one statement.
+- **Stale value in the update:** `r.salary` is read when the cursor is opened. If a salary changes between the read and the update, the new value is overwritten (lost update). Using `salary = salary * ...` in the UPDATE avoids this, or add `FOR UPDATE` to the cursor.
+- **No rounding:** The computed salary is not rounded to the column's scale, so the stored value depends on implicit rounding by the column definition.
+- **Unconditional COMMIT inside the procedure:** The caller cannot roll back, and the procedure cannot be composed into a larger transaction.
+- **No exception handling:** A failure partway through leaves the outcome undefined. There is no ROLLBACK and no error logging.
+- **No input validation:** A NULL `p_dept_id` matches no rows and silently reports "Updated 0". A NULL, negative, or extreme `p_percent` is not checked.
+- **Long-held row locks:** All updated rows stay locked until the final COMMIT, which blocks other sessions for the duration of the loop.
+- **Snapshot-too-old risk:** For a large department, the long-running cursor combined with a long transaction can raise ORA-01555 when undo is exhausted.
+- **Missing index:** If `employees.department_id` is not indexed, the cursor query does a full table scan.
+- **Redundant counter:** `v_count` duplicates `SQL%ROWCOUNT`.
+- **DBMS_OUTPUT in production code:** Output is discarded unless the caller enables it, so the reported count is effectively invisible.
+- **Trigger and constraint overhead:** Any row-level trigger or check constraint on `employees` fires once per row, multiplying cost in the loop.
