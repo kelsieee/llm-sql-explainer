@@ -1,6 +1,7 @@
 from pathlib import Path
 from ask import ask
 
+# w5 - run 5 different prompts in same code 
 code = Path("samples/give_raise.sql").read_text()
 question = "Explain this PL/SQL procedure:\n\n" + code
 

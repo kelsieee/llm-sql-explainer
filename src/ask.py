@@ -1,7 +1,7 @@
 import os
 import anthropic
 from dotenv import load_dotenv
-
+# w5 - basic send a question, get text back function
 load_dotenv()  # reads ANTHROPIC_API_KEY from .env in this folder
 
 client = anthropic.Anthropic()  # finds the key in the environment automatically
