@@ -8,7 +8,10 @@ class FakeClient:
 
     def create(self, **kwargs):
         self.calls.append(list(kwargs["messages"]))
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
 """
 I wrote a FakeClient that returns scripted replies, so I can test my tool loop and my JSON retry logic without calling the real API. 
 It's deterministic, free and fast, and it lets me force failure cases that the real model rarely produces.
