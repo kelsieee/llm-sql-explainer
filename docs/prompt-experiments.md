@@ -14,7 +14,7 @@
 
 ## Result
 
-**Winner: 03_structured.** Fixed headings plus an expert role gave the most complete and most scannable answer. It was the only version that caught the NULL `p_percent` wiping every salary. If the reader is short on time, 04_short is the runner-up: it keeps the structure and the main risks at a fraction of the length.
+**Winner: 03_structured.** Fixed headings plus an expert role gave the most complete and most scannable answer. It was the only version that explained that a NULL `p_percent` wipes every salary (05 only noted it isn't validated. If the reader is short on time, 04_short is the runner-up: it keeps the structure and the main risks at a fraction of the length.
 
 **What I learned**
 - A role plus an output format changed the answer more than anything else.

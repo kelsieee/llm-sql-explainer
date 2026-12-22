@@ -2,6 +2,11 @@ from pathlib import Path
 from ask import ask
 
 # w5 - run 5 different prompts in same code 
+"""
+It's a script I run by hand. It sends the same PL/SQL code to the model once per system prompt in prompts/,
+ and prints each answer, so I can compare how the prompt changes the result.
+"""
+
 code = Path("samples/give_raise.sql").read_text()
 question = "Explain this PL/SQL procedure:\n\n" + code
 

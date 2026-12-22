@@ -4,7 +4,10 @@ from ask import client, MODEL
 from schemas import Explanation
 
 #w6: asks for that shape, checks it, retries once
-
+"""
+explain_json.py asks the model for JSON and checks it against that shape with Pydantic.
+If the check fails, it sends the model its own answer plus the error message and asks once more. If that fails too, it raises an error.
+"""
 SYSTEM = (
     "You explain PL/SQL code. Reply with ONLY a JSON object and no other text, "
     'with exactly these keys: "summary" (string), "inputs" (list of strings), '
