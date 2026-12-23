@@ -4,3 +4,5 @@ pydantic
 pytest
 tenacity
 httpx
+fastapi
+uvicorn
