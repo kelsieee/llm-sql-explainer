@@ -15,10 +15,14 @@ class FakeClient:
 """
 I wrote a FakeClient that returns scripted replies, so I can test my tool loop and my JSON retry logic without calling the real API. 
 It's deterministic, free and fast, and it lets me force failure cases that the real model rarely produces.
-"""
-def text_reply(text):
-    return NS(stop_reason="end_turn", content=[NS(type="text", text=text)])
+""" 
 
+def text_reply(text):
+    return NS(
+        stop_reason="end_turn",
+        content=[NS(type="text", text=text)],
+        usage=NS(input_tokens=10, output_tokens=5),
+    )
 def tool_reply(tool_id, name, tool_input):
     return NS(
         stop_reason="tool_use",

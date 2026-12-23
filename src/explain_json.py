@@ -1,6 +1,6 @@
 from pathlib import Path
 from pydantic import ValidationError
-from ask import client, MODEL
+from llm_client import call_llm, _client as default_client
 from schemas import Explanation
 
 #w6: asks for that shape, checks it, retries once
@@ -21,13 +21,11 @@ def clean(text: str) -> str:
         text = text.rsplit("```", 1)[0]
     return text.strip()
 
-def explain_json(code: str, client=client) -> Explanation:
+def explain_json(code: str, client=default_client) -> Explanation:
     messages = [{"role": "user", "content": "Explain this PL/SQL:\n\n" + code}]
     for attempt in range(2):
-        response = client.messages.create(
-            model=MODEL, max_tokens=4000, system=SYSTEM, messages=messages
-        )
-        text = "".join(b.text for b in response.content if b.type == "text")
+        result = call_llm(system=SYSTEM, messages=messages, max_tokens=4000, client=client)
+        text = result.text
         try:
             return Explanation.model_validate_json(clean(text))
         except ValidationError as e:

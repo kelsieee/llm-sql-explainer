@@ -108,24 +108,26 @@ def _system_blocks(system, cache_system):
         return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
     return system
 #call_llm starts a timer, calls _create() to send the request to the model, and then calls _build_result() to turn the response into an LLMResult object. It returns that object. acall_llm does the same thing asynchronously.
-def call_llm(question: str, system: str = "", max_tokens: int = 4000, client=_client, cache_system: bool = False) -> LLMResult:
+def call_llm(question: str = "", system: str = "", max_tokens: int = 4000, client=_client,
+             cache_system: bool = False, messages=None) -> LLMResult:
     start = time.perf_counter()
     response = _create(
         client,
         model=MODEL,
         max_tokens=max_tokens,
         system=_system_blocks(system, cache_system),
-        messages=[{"role": "user", "content": question}],
+        messages=messages or [{"role": "user", "content": question}],
     )
     return _build_result(response, time.perf_counter() - start)
 
-async def acall_llm(question: str, system: str = "", max_tokens: int = 4000, client=_async_client, cache_system: bool = False) -> LLMResult:
+async def acall_llm(question: str = "", system: str = "", max_tokens: int = 4000, client=_async_client,
+                    cache_system: bool = False, messages=None) -> LLMResult:
     start = time.perf_counter()
     response = await _acreate(
         client,
         model=MODEL,
         max_tokens=max_tokens,
         system=_system_blocks(system, cache_system),
-        messages=[{"role": "user", "content": question}],
+        messages=messages or [{"role": "user", "content": question}],
     )
     return _build_result(response, time.perf_counter() - start)
