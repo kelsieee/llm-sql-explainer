@@ -6,8 +6,6 @@
 
 Explains PL/SQL procedures in plain English as validated JSON (summary, inputs, outputs, risks), using the Anthropic API. Includes a FastAPI endpoint, a small Streamlit page, a Docker image and tests.
 
-> Do not paste confidential or client code into it. The code is sent to an external AI service. All sample code in this repo is invented.
-
 ## How it fits together
 
 ```
