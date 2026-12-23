@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
@@ -6,7 +8,7 @@ from limits import InputTooLarge, RateLimitExceeded, RateLimiter, check_input_si
 from schemas import Explanation
 
 app = FastAPI(title="llm-sql-explainer")
-limiter = RateLimiter(max_calls=10, window=60)      # 10 requests per minute per caller
+limiter = RateLimiter(max_calls=int(os.getenv("RATE_LIMIT_PER_MIN", "10")), window=60)
 
 
 class ExplainRequest(BaseModel):
