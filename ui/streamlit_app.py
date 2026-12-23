@@ -12,6 +12,7 @@ END;"""
 
 st.title("PL/SQL explainer")
 st.caption("Do not paste confidential or client code: it is sent to an external AI service.")
+st.caption("The free server sleeps when idle, so the first request can take up to a minute.")
 
 code = st.text_area("PL/SQL code", value=SAMPLE, height=250)
 
