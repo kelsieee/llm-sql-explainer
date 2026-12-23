@@ -2,6 +2,8 @@
 
 ![CI](https://github.com/kelsieee/llm-sql-explainer/actions/workflows/ci.yml/badge.svg)
 
+**Live demo:** [llm-sql-explainer-01.streamlit.app](https://llm-sql-explainer-01.streamlit.app) (the free server sleeps when idle, so the first request can take up to a minute)
+
 Explains PL/SQL procedures in plain English as validated JSON (summary, inputs, outputs, risks), using the Anthropic API. Includes a FastAPI endpoint, a small Streamlit page, a Docker image and tests.
 
 > Do not paste confidential or client code into it. The code is sent to an external AI service. All sample code in this repo is invented.
