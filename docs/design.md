@@ -46,3 +46,11 @@ Same 10 one-sentence questions each time (`src/async_demo.py`, `src/batch_demo.p
 - Rule of thumb: if a person is waiting, use async. If nobody is waiting (nightly jobs, bulk evaluations), use batch.
 - Batch results can come back in any order, so every request carries a `custom_id`.
 - At 10 tiny questions the saving is a fraction of a cent. It only matters for large jobs.
+
+## Input limits and rate limiting
+
+- Input is refused before any API call if it is empty or longer than 20,000 characters (about 5,000 tokens). This keeps cost bounded and avoids oversized prompts. The API will return 413.
+- A per-caller rate limiter allows a fixed number of calls per time window (a sliding window). The API will return 429.
+- This is separate from Anthropic's own 429 errors, which `llm_client` retries with backoff.
+- Known limit: the rate limiter lives in the program's memory. It resets when the app restarts, and two copies of the app would not share it. A shared store such as Redis would fix that. This is fine for a mini project.
+- Both checks are tested with a fake clock, so the tests do not wait.
