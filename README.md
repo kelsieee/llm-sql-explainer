@@ -99,9 +99,38 @@ The wrapper covers single-turn and JSON calls. Streaming, the tool loop and batc
 
 Details and caveats are in `docs/design.md`.
 
+## Cost and Latency
+About $0.0005 and about 5.5 s (median of 5 runs, Claude Haiku 5.5).
+
+## How cost and latency were measured
+I ran the explainer five times on the same invented sample procedure (`samples/give_raise.sql`) and read the numbers from the log line that `llm_client.py` prints for every call:
+
+```bash
+for i in 1 2 3 4 5; do python src/explain_json.py > /dev/null; done
+```
+
+| Run | Latency | Input tokens | Output tokens | Cost |
+|---|---|---|---|---|
+| 1 | 5.95 s | 337 | 1,061 | $0.00056 |
+| 2 | 4.85 s | 337 | 853 | $0.00046 |
+| 3 | 5.47 s | 337 | 1,012 | $0.00054 |
+| 4 | 6.14 s | 337 | 1,129 | $0.00060 |
+| 5 | 4.78 s | 337 | 862 | $0.00046 |
+| **Median** | **5.5 s** | | | **$0.00054** |
+
+- **Latency** is the wall-clock time of one model call, measured with `time.perf_counter()` around the request.
+- **Cost** is calculated from the token counts in the API reply, not read from a bill:
+  `cost = (input_tokens × $0.10 + output_tokens × $0.50) / 1,000,000`
+  (Claude Haiku 5.5 list prices per million tokens, for prompts up to 100K tokens).
+  For run 3: (337 × 0.10 + 1,012 × 0.50) / 1,000,000 = $0.00054.
+- Output tokens make up almost all of the cost, because they are priced 5x higher than input tokens.
+
+Caveats: only 5 runs on one sample procedure, measured from a laptop calling the API directly. The live demo adds network time, and the first request after the free server has been idle takes up to a minute longer
+
 ## Known limits
 
 - The rate limiter is in memory: it resets on restart and is not shared between copies of the app.
 - Prompt comparison used one sample procedure and 5 variants, so it is a small experiment, not a benchmark.
 - Explanations come from a language model and can be wrong. Pydantic checks the shape of the answer, not whether it is true.
 - Sample data: the Chinook database (downloaded by `scripts/setup_sample_db.py`) and an invented PL/SQL procedure.
+
