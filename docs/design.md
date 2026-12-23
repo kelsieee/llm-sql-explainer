@@ -30,3 +30,19 @@ Setup: one invented 5,664-token style guide as the system prompt, 3 short questi
 - Latency did not change in a way I can measure here (0.84 to 1.07 s either way), so I do not claim a speed-up.
 - Caching helps only when the same long prefix repeats within about 5 minutes. A prompt under 512 tokens is not cached at all.
 - It discounts only the repeated input. Output tokens cost the same.
+
+## Batch API vs async vs sequential (Haiku 5.5)
+
+Same 10 one-sentence questions each time (`src/async_demo.py`, `src/batch_demo.py`).
+
+| Method | Total time | Cost |
+|---|---|---|
+| Sequential | 9.1 s | $0.00029 |
+| Async (5 at a time) | 2.1 s | $0.00030 |
+| Batch API | 74.6 s | $0.00014 |
+
+- The batch was about half the price but about 35x slower than async (74.6 s vs 2.1 s).
+- Batch cost is calculated from token counts at the documented 50% discount. It was not read from an invoice.
+- Rule of thumb: if a person is waiting, use async. If nobody is waiting (nightly jobs, bulk evaluations), use batch.
+- Batch results can come back in any order, so every request carries a `custom_id`.
+- At 10 tiny questions the saving is a fraction of a cent. It only matters for large jobs.
