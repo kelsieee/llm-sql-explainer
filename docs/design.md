@@ -1,5 +1,20 @@
 # Design notes
 
+## Async vs sync (Haiku 5.5)
+
+Setup: 10 one-sentence database questions through `llm_client` (`src/async_demo.py`).
+Concurrent version: `asyncio.gather`, at most 5 calls at once (`Semaphore(5)`), a 60 s timeout on each call.
+
+| Version | Calls ok | Total time | Cost |
+|---|---|---|---|
+| Sequential | 10/10 | 9.1 s | $0.00029 |
+| Concurrent (5 at a time) | 10/10 | 2.1 s | $0.00030 |
+
+- About 4x faster for the same cost. The small cost difference is just the model writing slightly different answers.
+- It helps because each call spends nearly all its time waiting on the network. Async lets the other calls use that time.
+- It is not a free lunch for rate limits: sending 5 at once uses the allowance faster, which is why the semaphore caps it.
+- One failed call does not lose the rest (`return_exceptions=True`).
+- Run it with: `python src/async_demo.py`
 ## Prompt caching (Haiku 5.5)
 
 Setup: one invented 5,664-token style guide as the system prompt, 3 short questions (`src/cache_demo.py`).
