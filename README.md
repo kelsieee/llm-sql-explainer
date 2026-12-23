@@ -1,56 +1,103 @@
 # llm-sql-explainer
 
-A small Python project that uses the Anthropic API (Claude) to explain PL/SQL code. I built it to learn how to work with LLMs: calling the API, comparing prompts, tool calling, validated JSON output, streaming and mocked tests.
+Explains PL/SQL procedures in plain English as validated JSON (summary, inputs, outputs, risks), using the Anthropic API. Includes a FastAPI endpoint, a small Streamlit page, a Docker image and tests.
 
-All sample code is invented, and the sample database is the public Chinook music-store database. No client or employer material is used.
+> Do not paste confidential or client code into it. The code is sent to an external AI service. All sample code in this repo is invented.
 
-## Setup
+## How it fits together
+
+```
+Streamlit page  ->  FastAPI  POST /explain  ->  explain_json  ->  llm_client  ->  Anthropic API
+                    (size + rate limits)        (Pydantic check,   (retries, logging,
+                                                 one retry)         cost, timeout)
+```
+
+## Quick start
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # then put your own ANTHROPIC_API_KEY in .env
-python scripts/setup_sample_db.py   # downloads the sample database into data/
+pip install -r ui/requirements.txt
+cp .env.example .env        # then put your key in .env (ANTHROPIC_API_KEY=..., no quotes)
 ```
 
-Never commit `.env`. Only `.env.example` is committed.
-
-## What each file does
-
-| File | What it does |
-|---|---|
-| `src/ask.py` | `ask(question, system)` sends a question and a system prompt to Claude and returns the text. Prints token counts. Other files reuse its `client` and `MODEL`. |
-| `src/run_variants.py` | Runs the same PL/SQL sample through every system prompt in `prompts/` so the answers can be compared. |
-| `src/tools.py` | `get_table_columns(table)` returns the columns and types of a table in the sample database. Checks the table exists before running a query. |
-| `src/ask_with_tools.py` | The tool loop. Claude asks for `get_table_columns`, my code runs it and sends back the result, and Claude writes the final answer. |
-| `src/schemas.py` | The Pydantic model for a valid answer: `summary`, `inputs`, `outputs`, `risks`. |
-| `src/explain_json.py` | Asks Claude for JSON, validates it against `schemas.py`, and retries once with the error message if it is invalid. |
-| `src/stream_demo.py` | Streams the answer to the terminal as it is written. |
-| `scripts/setup_sample_db.py` | Downloads the Chinook sample database to `data/chinook.db` (not committed). |
-| `samples/give_raise.sql` | An invented PL/SQL procedure used as the test input. |
-| `prompts/` | The system prompts compared in the experiment. |
-| `docs/prompt-experiments.md` | Results table comparing the prompts, with the winner and what I learned. |
-| `docs/how-llms-work.md` | My notes on tokens, context window and temperature. |
-| `tests/` | pytest tests. A fake API client is used, so no real calls are made. |
-
-## How to run
+Run the API and the page (two terminals):
 
 ```bash
-python src/ask.py                  # (import it from other files; see run_variants.py)
-python src/run_variants.py         # compare all prompts on the sample code
-python src/ask_with_tools.py       # model looks up real table columns with a tool
-python src/explain_json.py         # validated JSON explanation of the sample
-python src/stream_demo.py          # streamed answer
-python -m pytest -v                # run the tests (no API key needed)
+PYTHONPATH=src uvicorn app.main:app
+streamlit run ui/streamlit_app.py
 ```
 
-## Findings
+Run the tests (no API key or network needed, the model is faked):
 
-See `docs/prompt-experiments.md`. In short, a role plus a fixed output format changed the answer more than anything else, and a length limit worked but cost detail.
+```bash
+python -m pytest -v
+```
 
-## Limits
+Run in Docker:
 
-- Only tested on one invented PL/SQL sample.
-- Quality scores in the experiment were my own judgement, from one run per prompt.
-- Pydantic checks the shape of an answer, not whether it is true.
+```bash
+docker build -t llm-sql-explainer .
+docker run --rm -p 8000:8000 --env-file .env llm-sql-explainer
+```
+
+## API
+
+`POST /explain` with `{"code": "<PL/SQL>"}` returns:
+
+```json
+{
+  "summary": "...",
+  "inputs": ["..."],
+  "outputs": ["..."],
+  "risks": ["..."]
+}
+```
+
+| Status | Meaning |
+|---|---|
+| 200 | Explanation returned |
+| 413 | Input longer than 20,000 characters |
+| 422 | Empty or malformed input |
+| 429 | Too many requests (rate limit, set with `RATE_LIMIT_PER_MIN`) |
+| 502 | The model did not return valid JSON after one retry |
+
+`GET /health` returns `{"status": "ok"}`.
+
+## Files
+
+| File | What it does | Uses `llm_client`? |
+|---|---|---|
+| `app/main.py` | FastAPI app: limits, `/explain`, `/health` | yes, via `explain_json` |
+| `ui/streamlit_app.py` | Small web page that calls the API | no, it calls the API |
+| `src/llm_client.py` | The wrapper: retries with backoff, request id, latency, tokens, cost, cache support, async twin | the wrapper itself |
+| `src/explain_json.py` | Asks for JSON, validates it with Pydantic, retries once | yes |
+| `src/schemas.py` | The `Explanation` shape | n/a |
+| `src/limits.py` | Input size check and a sliding-window rate limiter | n/a |
+| `src/ask.py`, `src/run_variants.py` | Basic question and the prompt comparison script | yes |
+| `src/ask_with_tools.py`, `src/tools.py` | Tool use: the model asks for real table columns from a sample database | no, direct SDK |
+| `src/stream_demo.py` | Streaming demo | no, direct SDK |
+| `src/async_demo.py` | 10 calls one by one vs 5 at a time | yes |
+| `src/cache_demo.py` | Prompt caching cost demo | yes |
+| `src/batch_demo.py` | Batch API demo | no, batches are a separate API |
+| `tests/` | 18 pytest tests using a fake client | n/a |
+
+The wrapper covers single-turn and JSON calls. Streaming, the tool loop and batches call the SDK directly.
+
+## Results
+
+- **Prompts:** 5 prompt variants compared on one sample procedure; the structured prompt won. See `docs/prompt-experiments.md`.
+- **Async:** 10 calls took 9.1 s one by one and 2.1 s at 5 at a time, for the same cost.
+- **Prompt caching:** about 49% cheaper over 3 calls with a 5,664-token prompt; cached reads were about 86% cheaper.
+- **Batch API:** about half the price, but 74.6 s instead of 2.1 s (cost calculated at the documented 50% discount, not read from an invoice).
+- **Cost per explanation:** roughly a tenth of a cent on Claude Haiku 5.5.
+
+Details and caveats are in `docs/design.md`.
+
+## Known limits
+
+- The rate limiter is in memory: it resets on restart and is not shared between copies of the app.
+- Prompt comparison used one sample procedure and 5 variants, so it is a small experiment, not a benchmark.
+- Explanations come from a language model and can be wrong. Pydantic checks the shape of the answer, not whether it is true.
+- Sample data: the Chinook database (downloaded by `scripts/setup_sample_db.py`) and an invented PL/SQL procedure.
