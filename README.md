@@ -4,6 +4,8 @@
 
 **Live demo:** [llm-sql-explainer-01.streamlit.app](https://llm-sql-explainer-01.streamlit.app) (the free server sleeps when idle, so the first request can take up to a minute)
 
+![Demo](docs/demo.png)
+
 Explains PL/SQL procedures in plain English as validated JSON (summary, inputs, outputs, risks), using the Anthropic API. Includes a FastAPI endpoint, a small Streamlit page, a Docker image and tests.
 
 ## How it fits together
